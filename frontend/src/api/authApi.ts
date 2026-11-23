@@ -28,6 +28,17 @@ export async function restoreSession(): Promise<User | null> {
  * 상담사·관리자 로그인 (F-05-1). 백엔드 순서를 그대로 따른다.
  * 1) GET /api/auth/csrf  2) POST /api/auth/login(form)  3) GET /api/auth/csrf(갱신)  4) GET /api/auth/me
  */
+/**
+ * 로그인 실패(401). 서버는 ‘비밀번호가 틀림’, ‘없는 계정’, ‘사용 중지된 계정’을 구분하지 않고 같은 401을 준다
+ * (계정 존재 여부를 알려주지 않기 위해서다). 화면 문구는 로그인 탭(상담사·관리자)에 맞춰 LoginPage가 정한다.
+ */
+export class InvalidCredentialsError extends Error {
+  constructor() {
+    super('입력한 계정 정보가 올바르지 않거나 현재 이용할 수 없는 계정입니다.');
+    this.name = 'InvalidCredentialsError';
+  }
+}
+
 export async function loginWithPassword(email: string, password: string): Promise<User> {
   await refreshCsrf();
   try {
@@ -37,7 +48,7 @@ export async function loginWithPassword(email: string, password: string): Promis
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      throw new Error('이메일 또는 비밀번호가 맞지 않아요. 다시 확인해 주세요.');
+      throw new InvalidCredentialsError();
     }
     throw error;
   }

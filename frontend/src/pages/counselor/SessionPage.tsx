@@ -10,6 +10,7 @@ import {
   validateSessionInput,
 } from '../../api/remoteSessionApi';
 import AiSummaryPanel from '../../components/AiSummaryPanel';
+import { isInProgress, recordLockReason, summaryLockReason } from '../../constants/labels';
 import PageHead from '../../components/PageHead';
 import StateMessage from '../../components/StateMessage';
 import type { ApiSession, CaseRow } from '../../types';
@@ -38,6 +39,8 @@ export default function SessionPage() {
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  /** 저장하는 사이에 사례 상태가 바뀌어 고칠 수 없게 된 경우 알려주는 문구 */
+  const [lockNotice, setLockNotice] = useState('');
   const [saveDetail, setSaveDetail] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,6 +96,10 @@ export default function SessionPage() {
     );
   }
 
+  // 진행 상태에서만 기록을 고치고 요약을 만들거나 승인할 수 있다. 조회는 어느 상태에서든 된다.
+  const recordLock = recordLockReason(item.statusRaw);
+  const summaryLock = summaryLockReason(item.statusRaw);
+
   const startEdit = () => {
     setDate(session.sessionDate);
     setContent(session.content);
@@ -113,7 +120,23 @@ export default function SessionPage() {
       setEditing(false);
       setNotice('상담 기록을 고쳤어요.');
     } catch (err) {
-      setSaveError(describeSessionError(err, 'update'));
+      // 409는 ‘사례가 진행 상태가 아님’일 수도, ‘AI 요약이 있어서 고칠 수 없음’일 수도 있다. 사례를 다시 불러 원인을 가린다.
+      let currentStatus: string | null = null;
+      if (err instanceof ApiError && err.status === 409) {
+        try {
+          const fresh = await fetchCase(cid);
+          currentStatus = fresh.statusRaw;
+          setItem(fresh);
+          if (!isInProgress(fresh.statusRaw)) {
+            setEditing(false);
+            setLockNotice(describeSessionError(err, 'update', fresh.statusRaw));
+            return;
+          }
+        } catch {
+          /* 다시 불러오지 못하면 아래의 일반 문구로 안내한다 */
+        }
+      }
+      setSaveError(describeSessionError(err, 'update', currentStatus));
       setSaveDetail(serverDetail(err));
     } finally {
       setSaving(false);
@@ -137,13 +160,20 @@ export default function SessionPage() {
         <div className="section__head">
           <h2 id="record-heading">상담 기록</h2>
           {!editing ? (
-            <button type="button" className="btn btn--quiet btn--sm" onClick={startEdit} disabled={hasSummary}>
+            <button type="button" className="btn btn--quiet btn--sm" onClick={startEdit} disabled={hasSummary || recordLock !== null}>
               기록 고치기
             </button>
           ) : null}
         </div>
 
-        {hasSummary && !editing ? (
+        {lockNotice ? (
+          <p className="form-error" role="alert">
+            {lockNotice}
+          </p>
+        ) : null}
+        {recordLock && !editing ? (
+          <p className="field__hint">{recordLock}</p>
+        ) : hasSummary && !editing ? (
           <p className="field__hint">AI 요약이 만들어진 회기는 기록을 고칠 수 없어요(요약과 어긋나지 않게 하기 위해서예요).</p>
         ) : null}
 
@@ -203,6 +233,17 @@ export default function SessionPage() {
           sessionId={sid}
           canGenerate={session.content.trim().length > 0 && !editing}
           canConfirm
+          lockReason={summaryLock}
+          resolveConflict={async () => {
+            // 서버가 409를 돌려주면 사례를 다시 불러 진행 상태가 아니게 됐는지 확인한다.
+            try {
+              const fresh = await fetchCase(cid);
+              setItem(fresh);
+              return !isInProgress(fresh.statusRaw);
+            } catch {
+              return false;
+            }
+          }}
           onExistsChange={setHasSummary}
         />
       </section>

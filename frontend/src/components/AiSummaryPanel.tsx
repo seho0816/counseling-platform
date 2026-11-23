@@ -22,6 +22,16 @@ interface Props {
   onExistsChange?: (exists: boolean) => void;
   /** 상담사만 승인할 수 있다 */
   canConfirm: boolean;
+  /**
+   * 사례가 진행 상태가 아니라서 요약을 만들거나 고치거나 승인할 수 없을 때의 이유(가능하면 null).
+   * 이미 만들어진 요약은 이 경우에도 볼 수 있다.
+   */
+  lockReason?: string | null;
+  /**
+   * 서버가 409를 돌려줬을 때 사례를 다시 불러 ‘사례가 진행 상태가 아니게 됐는지’ 알려준다(진행이 아니면 true).
+   * 409는 ‘이미 요약이 있음’과 ‘사례 상태 때문에 막힘’ 두 가지 뜻이라 원인을 가려야 한다.
+   */
+  resolveConflict?: () => Promise<boolean>;
 }
 
 type Key = keyof ApiSummaryFields;
@@ -44,7 +54,8 @@ function toForm(fields: ApiSummaryFields | null): Record<Key, string> {
  * AI 상담 요약 — 생성, 검토·수정, 상담사 승인.
  * AI가 만든 초안은 자동으로 확정하지 않는다. 상담사가 내용을 확인하고 승인해야 확정(CONFIRMED)된다.
  */
-export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange, canConfirm }: Props) {
+export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange, canConfirm, lockReason = null, resolveConflict }: Props) {
+  const locked = lockReason !== null;
   const [summary, setSummary] = useState<ApiSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -97,9 +108,17 @@ export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange,
     try {
       apply(await generateSummary(sessionId));
     } catch (e) {
-      setGenerateError(describeGenerateError(e));
-      // 이미 요약이 만들어져 있었다면(409) 서버에 있는 요약을 보여준다.
-      if (e instanceof ApiError && e.status === 409) await load();
+      if (e instanceof ApiError && e.status === 409) {
+        // 409는 ‘사례 상태 때문에 막힘’일 수도, ‘이미 요약이 있음’일 수도 있다. 사례를 다시 불러 원인을 가린다.
+        if (resolveConflict && (await resolveConflict())) {
+          setGenerateError('사례가 진행 상태가 아니라서 AI 요약을 만들 수 없어요.');
+        } else {
+          setGenerateError(describeGenerateError(e)); // 이미 요약이 있는 경우
+          await load(); // 서버에 있는 요약을 보여준다.
+        }
+      } else {
+        setGenerateError(describeGenerateError(e));
+      }
     } finally {
       setGenerating(false);
     }
@@ -124,8 +143,16 @@ export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange,
       setAsking(false);
     } catch (e) {
       setAsking(false);
-      setConfirmError(describeConfirmError(e));
-      if (e instanceof ApiError && e.status === 409) await load();
+      if (e instanceof ApiError && e.status === 409) {
+        if (resolveConflict && (await resolveConflict())) {
+          setConfirmError('사례가 진행 상태가 아니라서 요약을 승인할 수 없어요.');
+        } else {
+          setConfirmError(describeConfirmError(e)); // 이미 승인된 요약
+          await load();
+        }
+      } else {
+        setConfirmError(describeConfirmError(e));
+      }
     } finally {
       setConfirming(false);
     }
@@ -149,6 +176,22 @@ export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange,
 
   // 요약이 아직 없을 때
   if (!summary) {
+    // 진행 상태가 아니면 새로 만들 수 없다. 버튼 대신 이유를 알려준다.
+    if (locked) {
+      return (
+        <div className="stack">
+          <p>이 회기에는 아직 AI 요약이 없어요.</p>
+          {generateError ? (
+            <p className="form-error" role="alert">
+              {generateError}
+            </p>
+          ) : null}
+          <p className="banner" role="status">
+            {lockReason}
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="stack">
         <p>이 회기의 상담 기록으로 AI가 요약 초안을 만들어요. 초안은 상담사가 검토하고 승인해야 확정돼요.</p>
@@ -223,9 +266,15 @@ export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange,
         <span className="tag tag--plain" data-summary-status="DRAFT">검토 전</span>
         <span className="field__hint">AI가 만든 참고용 초안이에요{summary.modelName ? ` (모델: ${summary.modelName})` : ''}.</span>
       </div>
-      <p className="banner">
-        내용이 맞는지 확인하고 필요하면 고친 뒤 승인해 주세요. 승인하기 전에는 확정된 요약으로 저장되지 않아요.
-      </p>
+      {locked ? (
+        <p className="banner" role="status">
+          {lockReason} 아직 승인하지 않은 초안이라, 진행 상태일 때만 승인할 수 있어요.
+        </p>
+      ) : (
+        <p className="banner">
+          내용이 맞는지 확인하고 필요하면 고친 뒤 승인해 주세요. 승인하기 전에는 확정된 요약으로 저장되지 않아요.
+        </p>
+      )}
 
       {ITEMS.map((item) => (
         <div key={item.key} className="field">
@@ -239,6 +288,7 @@ export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange,
             maxLength={SUMMARY_FIELD_MAX}
             onChange={(e) => setForm((prev) => ({ ...prev, [item.key]: e.target.value }))}
             placeholder={summary.aiDraft[item.key] === null ? '기록에 없는 항목이에요. 필요하면 직접 적어 주세요.' : undefined}
+            readOnly={locked}
             disabled={!canConfirm || confirming}
           />
           <span className="field__hint">
@@ -252,9 +302,9 @@ export default function AiSummaryPanel({ sessionId, canGenerate, onExistsChange,
           {confirmError}
         </p>
       ) : null}
-      {canConfirm && validation && edited ? <p className="field__hint">{validation}</p> : null}
+      {canConfirm && !locked && validation && edited ? <p className="field__hint">{validation}</p> : null}
 
-      {!canConfirm ? (
+      {locked ? null : !canConfirm ? (
         <p className="field__hint">요약 승인은 담당 상담사만 할 수 있어요.</p>
       ) : asking ? (
         <ConfirmInline

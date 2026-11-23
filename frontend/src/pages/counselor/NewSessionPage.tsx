@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { describeApiError, serverDetail } from '../../api/http';
+import { ApiError, describeApiError, serverDetail } from '../../api/http';
 import { fetchCase } from '../../api/remoteCaseApi';
 import {
   SESSION_CONTENT_MAX,
@@ -11,7 +11,7 @@ import {
 } from '../../api/remoteSessionApi';
 import PageHead from '../../components/PageHead';
 import StateMessage from '../../components/StateMessage';
-import { isTerminalStatus } from '../../constants/labels';
+import { isInProgress, recordLockReason } from '../../constants/labels';
 import type { CaseRow } from '../../types';
 import { todayIso } from '../../utils/format';
 
@@ -31,6 +31,8 @@ export default function NewSessionPage() {
   const [error, setError] = useState('');
   const [detail, setDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 저장하는 사이에 사례 상태가 바뀌어 막힌 경우 알려주는 문구 */
+  const [blockedNotice, setBlockedNotice] = useState('');
 
   useEffect(() => {
     if (!validId) return;
@@ -79,11 +81,28 @@ export default function NewSessionPage() {
       </>
     );
   }
-  if (isTerminalStatus(item.statusRaw)) {
+  // 주소로 직접 들어와도 진행 상태가 아니면 작성 화면을 열지 않는다(접수는 상담 시작 전, 종결·연계는 상담이 끝난 상태).
+  if (!isInProgress(item.statusRaw)) {
     return (
       <>
         {back}
-        <StateMessage role="alert" message="종결·연계된 사례에는 새 상담 기록을 쓸 수 없어요." />
+        <PageHead title="새 상담 기록">
+          {item.alias} · {item.title}
+        </PageHead>
+        {blockedNotice ? (
+          <p className="form-error" role="alert">
+            {blockedNotice}
+          </p>
+        ) : null}
+        <StateMessage
+          role="alert"
+          message={recordLockReason(item.statusRaw) ?? '이 사례에서는 상담 기록을 쓸 수 없어요.'}
+          action={
+            <Link className="btn btn--quiet btn--sm" to={`/counselor/cases/${item.id}`}>
+              사례 화면으로 가기
+            </Link>
+          }
+        />
       </>
     );
   }
@@ -104,7 +123,23 @@ export default function NewSessionPage() {
       const created = await createSession(id, { sessionNumber: number, sessionDate, content });
       navigate(`/counselor/cases/${id}/sessions/${created.id}`, { replace: true, state: { notice: '상담 기록을 저장했어요.' } });
     } catch (err) {
-      setError(describeSessionError(err, 'create'));
+      // 409는 ‘회차 번호 중복’일 수도, ‘사례가 진행 상태가 아님’일 수도 있다. 사례를 다시 불러 원인을 가린다.
+      let currentStatus: string | null = null;
+      if (err instanceof ApiError && err.status === 409) {
+        try {
+          const fresh = await fetchCase(id);
+          currentStatus = fresh.statusRaw;
+          if (!isInProgress(fresh.statusRaw)) {
+            setBlockedNotice(describeSessionError(err, 'create', fresh.statusRaw));
+            setItem(fresh);
+            setBusy(false);
+            return;
+          }
+        } catch {
+          /* 다시 불러오지 못하면 아래의 일반 문구로 안내한다 */
+        }
+      }
+      setError(describeSessionError(err, 'create', currentStatus));
       setDetail(serverDetail(err));
       setBusy(false);
     }

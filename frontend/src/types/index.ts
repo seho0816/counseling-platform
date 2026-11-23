@@ -154,6 +154,8 @@ export interface ApiIntakeAccepted {
 export interface ApiAccessLog {
   id: number;
   actorUserId: number | null;
+  /** 사용자 이름. 서버가 이름을 모르면 없거나 null이다. */
+  actorName?: string | null;
   resourceType: string;
   resourceId: number | null;
   action: string;

@@ -1,4 +1,5 @@
 import type { ApiSession } from '../types';
+import { isInProgress, recordLockReason } from '../constants/labels';
 import { ApiError, apiFetch, describeApiError, serverDetail } from './http';
 
 export interface SessionInput {
@@ -51,10 +52,18 @@ export function validateSessionInput(input: { sessionNumber?: number | null; ses
   return null;
 }
 
-/** 회기 저장 오류를 화면 문구로 바꾼다. */
-export function describeSessionError(error: unknown, action: 'create' | 'update'): string {
+/**
+ * 회기 저장 오류를 화면 문구로 바꾼다.
+ * 409(Conflict)는 원인이 둘이다. 사례가 진행 상태가 아니어서 막힌 경우와, 실제로 회차 번호가 겹치거나(작성)
+ * AI 요약이 있어서 고칠 수 없는 경우(수정)다. 서버는 이유를 알려주지 않으므로, 호출한 쪽이 409 직후에
+ * 사례를 다시 불러와 현재 상태(caseStatus)를 넘기면 그에 맞는 문구를 고른다.
+ */
+export function describeSessionError(error: unknown, action: 'create' | 'update', caseStatus?: string | null): string {
   if (error instanceof ApiError) {
     if (error.status === 409) {
+      if (caseStatus && !isInProgress(caseStatus)) {
+        return `저장하지 못했어요. 사례 상태가 바뀌었거나 진행 상태가 아니에요. ${recordLockReason(caseStatus) ?? ''}`.trim();
+      }
       return action === 'create'
         ? '이미 같은 회차 번호의 기록이 있어요. 회차 번호를 바꿔 주세요.'
         : 'AI 요약이 만들어진 회기는 기록을 고칠 수 없어요.';

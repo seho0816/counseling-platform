@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { describeApiError } from '../api/http';
 import { fetchSessions } from '../api/remoteSessionApi';
-import { isTerminalStatus } from '../constants/labels';
+import { isInProgress, recordLockReason } from '../constants/labels';
 import type { ApiSession, CaseRow } from '../types';
 import { formatDateOnly, truncate } from '../utils/format';
 import StateMessage from './StateMessage';
@@ -32,24 +32,30 @@ export default function CaseSessionsPanel({ item, casePath, canWrite }: Props) {
     };
   }, [item.id, reloadKey]);
 
-  const terminal = isTerminalStatus(item.statusRaw);
+  // 진행 상태에서만 새 기록을 쓸 수 있다. 접수는 ‘상담 시작’ 전이고, 종결·연계는 상담이 끝난 상태다.
+  const writable = isInProgress(item.statusRaw);
+  const lockReason = recordLockReason(item.statusRaw, true);
 
   return (
     <div className="stack">
       <div className="section__head">
         <h2 id="sessions-heading">상담 회기</h2>
-        {canWrite && !terminal ? (
+        {canWrite && writable ? (
           <Link className="btn btn--primary btn--sm" to={`${casePath}/sessions/new`}>
             새 상담 기록 작성
           </Link>
         ) : null}
+        {canWrite && item.statusRaw === 'RECEIVED' ? (
+          <button type="button" className="btn btn--primary btn--sm" disabled aria-describedby="session-lock-reason">
+            새 상담 기록 작성
+          </button>
+        ) : null}
       </div>
 
-      {canWrite && terminal ? (
-        <p className="field__hint">종결·연계된 사례에는 새 상담 기록을 쓸 수 없어요. 기존 기록은 볼 수 있어요.</p>
-      ) : null}
-      {canWrite && item.statusRaw === 'RECEIVED' ? (
-        <p className="field__hint">상담을 시작하면 위의 ‘상담 시작(진행으로 변경)’으로 상태를 바꿔 주세요.</p>
+      {canWrite && lockReason ? (
+        <p className="field__hint" id="session-lock-reason">
+          {lockReason}
+        </p>
       ) : null}
 
       {error && !sessions ? (

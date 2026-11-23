@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { HOME_PATH } from '../auth/paths';
 import { checkServer } from '../api/healthApi';
+import { InvalidCredentialsError } from '../api/authApi';
 import { ApiError, describeApiError } from '../api/http';
 import Brand from '../components/Brand';
 
@@ -15,7 +16,14 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ];
 
 /** 로그인 실패 문구: 비밀번호 오류는 그대로, 서버·보안 토큰 문제는 다음 행동을 알려준다. */
-function describeLoginError(err: unknown): string {
+/** 로그인 실패 문구. 계정 정보가 틀린 경우와 사용 중지된 계정은 서버가 구분해 주지 않으므로 한 문구로 안내한다. */
+const LOGIN_FAIL_COUNSELOR =
+  '입력한 계정 정보가 올바르지 않거나 현재 이용할 수 없는 계정입니다.\n계정이 비활성화된 경우 기관 관리자에게 문의해 주세요.';
+const LOGIN_FAIL_ADMIN =
+  '입력한 계정 정보가 올바르지 않거나 현재 이용할 수 없는 계정입니다.\n관리자 계정 이용에 문제가 지속되면 시스템 운영 담당자에게 문의해 주세요.';
+
+function describeLoginError(err: unknown, tab: Tab): string {
+  if (err instanceof InvalidCredentialsError) return tab === 'admin' ? LOGIN_FAIL_ADMIN : LOGIN_FAIL_COUNSELOR;
   if (err instanceof ApiError) return describeApiError(err, '로그인하지 못했어요.');
   return err instanceof Error ? err.message : '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.';
 }
@@ -89,7 +97,7 @@ export default function LoginPage() {
     try {
       await loginStaff(email, password, tab as 'counselor' | 'admin');
     } catch (err) {
-      setError(describeLoginError(err));
+      setError(describeLoginError(err, tab));
       setBusy(false);
     }
   };

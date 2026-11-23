@@ -5,6 +5,7 @@ import PageHead from '../../components/PageHead';
 import StateMessage from '../../components/StateMessage';
 import { LOG_ACTION_LABEL, LOG_RESOURCE_LABEL } from '../../constants/labels';
 import type { ApiAccessLogPage } from '../../types';
+import { formatActor } from '../../utils/format';
 import { formatDateTime } from '../../utils/schedule';
 
 const PAGE_SIZE = 20;
@@ -94,7 +95,7 @@ export default function AccessLogsPage() {
               {data.items.map((log) => (
                 <tr key={log.id}>
                   <td>{formatDateTime(log.createdAt)}</td>
-                  <td>{log.actorUserId === null ? <span className="tag tag--plain">로그인 안 함</span> : `#${log.actorUserId}`}</td>
+                  <td>{log.actorUserId === null && !log.actorName ? <span className="tag tag--plain">{formatActor(log)}</span> : formatActor(log)}</td>
                   <td>{LOG_ACTION_LABEL[log.action] ?? log.action}</td>
                   <td>
                     {LOG_RESOURCE_LABEL[log.resourceType] ?? log.resourceType}

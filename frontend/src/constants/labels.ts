@@ -67,3 +67,34 @@ export const INTAKE_STATUS_LABEL: Record<string, string> = {
   SUBMITTED: '접수됨',
   PROCESSED: '처리됨',
 };
+
+/**
+ * 상담 기록과 AI 요약은 ‘진행(IN_PROGRESS)’ 상태의 사례에서만 쓰고 고칠 수 있다(서버도 같은 규칙으로 막는다).
+ * 접수(RECEIVED)는 아직 상담을 시작하지 않은 상태이고, 종결(CLOSED)·연계(REFERRED)는 상담이 끝난 상태다.
+ * 이미 만들어진 기록과 요약은 어느 상태에서든 볼 수 있다.
+ */
+export function isInProgress(code: string): boolean {
+  return code === 'IN_PROGRESS';
+}
+
+/** 상담 기록을 새로 쓰거나 고칠 수 없는 이유(쓸 수 있으면 null). 화면에 그대로 보여준다. onCaseScreen은 사례 화면 안에서 보여줄 때 true. */
+export function recordLockReason(code: string, onCaseScreen = false): string | null {
+  if (isInProgress(code)) return null;
+  if (code === 'RECEIVED') {
+    return onCaseScreen
+      ? '상담 시작 후 회기를 작성할 수 있습니다. 위의 ‘상담 시작(진행으로 변경)’을 먼저 눌러 주세요.'
+      : '상담 시작 후 회기를 작성할 수 있습니다. 사례 화면에서 ‘상담 시작(진행으로 변경)’을 먼저 눌러 주세요.';
+  }
+  if (code === 'CLOSED') return '종결된 사례에서는 상담 기록을 작성하거나 수정할 수 없습니다. 기존 기록은 조회할 수 있어요.';
+  if (code === 'REFERRED') return '연계된 사례에서는 상담 기록을 작성하거나 수정할 수 없습니다. 기존 기록은 조회할 수 있어요.';
+  return '이 사례의 상태에서는 상담 기록을 작성하거나 수정할 수 없습니다.';
+}
+
+/** AI 요약을 새로 만들거나 고치거나 승인할 수 없는 이유(할 수 있으면 null). */
+export function summaryLockReason(code: string): string | null {
+  if (isInProgress(code)) return null;
+  if (code === 'RECEIVED') return '상담 시작(진행으로 변경) 후에 AI 요약을 생성하거나 수정할 수 있습니다.';
+  if (code === 'CLOSED') return '종결된 사례에서는 AI 요약을 생성하거나 수정할 수 없습니다.';
+  if (code === 'REFERRED') return '연계된 사례에서는 AI 요약을 생성하거나 수정할 수 없습니다.';
+  return '이 사례의 상태에서는 AI 요약을 생성하거나 수정할 수 없습니다.';
+}

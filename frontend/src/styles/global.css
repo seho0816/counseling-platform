@@ -179,6 +179,7 @@ textarea {
   background: var(--clay-soft);
   border-left: 3px solid var(--clay);
   font-size: var(--fs-sm);
+  white-space: pre-line; /* 문구 안의 줄바꿈을 그대로 보여준다 */
 }
 
 /* ---------- 칩·구분 버튼 ---------- */
@@ -189,17 +190,25 @@ textarea {
 }
 
 .chip {
+  /* 버튼과 링크(<a>)가 같은 모양이 되도록 가운데 정렬한다. 링크에는 밑줄을 쓰지 않는다. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 36px;
   padding: 0 14px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
+  color: var(--ink);
   font-size: var(--fs-sm);
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .chip:hover {
   background: var(--brand-soft);
+  text-decoration: none;
 }
 
 .chip[aria-pressed='true'] {

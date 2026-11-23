@@ -67,7 +67,7 @@ export default function CaseStatusPanel({ item, onChanged }: Props) {
         <p className="field__hint">종결·연계된 사례는 상태를 더 바꿀 수 없어요.</p>
       ) : pending ? (
         <ConfirmInline
-          message={`\u2018${CASE_STATUS_LABEL[pending]}\u2019(으)로 바꾸면 되돌릴 수 없고, 이후에는 새 상담 기록을 쓸 수 없어요. 바꿀까요?`}
+          message={`\u2018${CASE_STATUS_LABEL[pending]}\u2019(으)로 바꾸면 되돌릴 수 없고, 이후에는 새 상담 기록을 쓰거나 AI 요약을 만들고 승인할 수 없어요(이미 만든 기록과 요약은 볼 수 있어요). 아직 승인하지 않은 AI 요약이 있다면 먼저 승인해 주세요. 바꿀까요?`}
           confirmLabel={`${CASE_STATUS_LABEL[pending]}(으)로 변경`}
           busy={busy}
           onConfirm={() => void run(pending)}
