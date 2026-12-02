@@ -100,10 +100,16 @@ public class AiServiceSummaryGenerator implements SummaryGenerator {
                     ? s
                     : "UNKNOWN";
 
+            String detail =
+                body != null && body.get("detail") instanceof String s
+                    ? s
+                    : "-";
+
             log.warn(
-                "[AI_SUMMARY] Python AI HTTP={}, errorCode={}, validJson={}",
+                "[AI_SUMMARY] Python AI HTTP={}, errorCode={}, detail={}, validJson={}",
                 status,
                 errorCode,
+                detail,
                 body != null
             );
         } else if (
