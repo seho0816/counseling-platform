@@ -95,9 +95,15 @@ public class AiServiceSummaryGenerator implements SummaryGenerator {
         Map<String, Object> body = parseOrNull(response.body());
 
         if (status != 200) {
+            String errorCode =
+                body != null && body.get("error") instanceof String s
+                    ? s
+                    : "UNKNOWN";
+
             log.warn(
-                "[AI_SUMMARY] Python AI returned HTTP={}, validJson={}",
+                "[AI_SUMMARY] Python AI HTTP={}, errorCode={}, validJson={}",
                 status,
+                errorCode,
                 body != null
             );
         } else if (
