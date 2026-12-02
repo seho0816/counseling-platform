@@ -147,7 +147,11 @@ export default function CaseListPage() {
                   </th>
                   <td>{c.ageGroup ?? '-'}</td>
                   <td className="cell-wrap">{c.title}</td>
-                  <td className="cell-wrap">{c.concern ?? '-'}</td>
+                  <td className="cell-wrap">
+                  <span className="case-concern-preview">
+                    {c.concern ?? '-'}
+                  </span>
+                  </td>
                   <td>{c.status ? <StatusBadge status={c.status} /> : <span className="tag tag--plain">{c.statusRaw}</span>}</td>
                   {isAdmin ? (
                     <td>{c.counselorId === null ? <span className="tag tag--plain">미배정</span> : counselorLabel(names, c.counselorId)}</td>

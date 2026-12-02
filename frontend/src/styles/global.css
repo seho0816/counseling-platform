@@ -392,7 +392,15 @@ textarea {
 .table--compact .cell-wrap {
   min-width: 9em;
 }
-
+/* 사례 목록의 긴 고민 내용 생략 표시 */
+.table--compact .case-concern-preview {
+  display: block;
+  width: 300px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .table tr:last-child th,
 .table tr:last-child td {
   border-bottom: 0;
